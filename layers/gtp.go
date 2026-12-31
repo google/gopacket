@@ -109,15 +109,43 @@ func (g *GTPv1U) DecodeFromBytes(data []byte, df gopacket.DecodeFeedback) error 
 // SerializationBuffer, implementing gopacket.SerializableLayer.
 // See the docs for gopacket.SerializableLayer for more info.
 func (g *GTPv1U) SerializeTo(b gopacket.SerializeBuffer, opts gopacket.SerializeOptions) error {
+	if len(g.GTPExtensionHeaders) > 0 {
+		g.ExtensionHeaderFlag = true
+	}
+	if g.ExtensionHeaderFlag || g.SequenceNumberFlag || g.NPDUFlag {
+		for i := len(g.GTPExtensionHeaders) - 1; i >= 0; i-- {
+			eh := g.GTPExtensionHeaders[i]
+			lContent := len(eh.Content)
+			extensionLength := (lContent + 2) / 4
+			data, err := b.PrependBytes(lContent + 2)
+			if err != nil {
+				return err
+			}
+			data[0] = byte(extensionLength)
+			copy(data[1:lContent+1], eh.Content)
+			data[lContent+1] = 0
+			if i+1 < len(g.GTPExtensionHeaders) {
+				data[lContent+1] = g.GTPExtensionHeaders[i+1].Type
+			}
+		}
+		data, err := b.PrependBytes(4)
+		if err != nil {
+			return err
+		}
+		binary.BigEndian.PutUint16(data[:2], g.SequenceNumber)
+		data[2] = g.NPDU
+		data[3] = 0
+		if len(g.GTPExtensionHeaders) > 0 {
+			data[3] = g.GTPExtensionHeaders[0].Type
+		}
+	}
 	data, err := b.PrependBytes(gtpMinimumSizeInBytes)
 	if err != nil {
 		return err
 	}
-	data[0] |= (g.Version << 5)
-	data[0] |= (1 << 4)
-	if len(g.GTPExtensionHeaders) > 0 {
+	data[0] = (g.Version << 5) | (1 << 4)
+	if g.ExtensionHeaderFlag {
 		data[0] |= 0x04
-		g.ExtensionHeaderFlag = true
 	}
 	if g.SequenceNumberFlag {
 		data[0] |= 0x02
@@ -128,29 +156,7 @@ func (g *GTPv1U) SerializeTo(b gopacket.SerializeBuffer, opts gopacket.Serialize
 	data[1] = g.MessageType
 	binary.BigEndian.PutUint16(data[2:4], g.MessageLength)
 	binary.BigEndian.PutUint32(data[4:8], g.TEID)
-	if g.ExtensionHeaderFlag || g.SequenceNumberFlag || g.NPDUFlag {
-		data, err := b.AppendBytes(4)
-		if err != nil {
-			return err
-		}
-		binary.BigEndian.PutUint16(data[:2], g.SequenceNumber)
-		data[2] = g.NPDU
-		for _, eh := range g.GTPExtensionHeaders {
-			data[len(data)-1] = eh.Type
-			lContent := len(eh.Content)
-			// extensionLength is in 4-octet units
-			extensionLength := (lContent + 2) / 4
-			// Get two extra byte for the next extension header type and length
-			data, err = b.AppendBytes(lContent + 2)
-			if err != nil {
-				return err
-			}
-			data[0] = byte(extensionLength)
-			copy(data[1:lContent+1], eh.Content)
-		}
-	}
 	return nil
-
 }
 
 // CanDecode returns a set of layers that GTP objects can decode.

@@ -8,6 +8,7 @@
 package layers
 
 import (
+	"bytes"
 	"github.com/google/gopacket"
 	"reflect"
 	"testing"
@@ -155,4 +156,133 @@ func TestGTPPacketWithEH(t *testing.T) {
 		t.Errorf("Invalid GTP packet")
 	}
 
+}
+
+func TestGTPv1USerializeWithPayload(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		gtp  *GTPv1U
+		want []byte
+	}{
+		{
+			name: "sequence number and N-PDU number",
+			gtp: &GTPv1U{
+				Version:            1,
+				ProtocolType:       1,
+				MessageType:        255,
+				MessageLength:      8,
+				TEID:               0x00010000,
+				SequenceNumberFlag: true,
+				SequenceNumber:     0x1234,
+				NPDUFlag:           true,
+				NPDU:               0x05,
+			},
+			want: []byte{
+				0x33, 0xff, 0x00, 0x08, 0x00, 0x01, 0x00, 0x00,
+				0x12, 0x34, 0x05, 0x00,
+				0xde, 0xad, 0xbe, 0xef,
+			},
+		},
+		{
+			name: "extension headers",
+			gtp: &GTPv1U{
+				Version:            1,
+				ProtocolType:       1,
+				MessageType:        255,
+				MessageLength:      16,
+				TEID:               0x00100657,
+				SequenceNumberFlag: true,
+				SequenceNumber:     5,
+				GTPExtensionHeaders: []GTPExtensionHeader{
+					{Type: 0xc0, Content: []byte{0x09, 0x04}},
+					{Type: 0x40, Content: []byte{0xaa, 0xbb}},
+				},
+			},
+			want: []byte{
+				0x36, 0xff, 0x00, 0x10, 0x00, 0x10, 0x06, 0x57,
+				0x00, 0x05, 0x00, 0xc0,
+				0x01, 0x09, 0x04, 0x40,
+				0x01, 0xaa, 0xbb, 0x00,
+				0xde, 0xad, 0xbe, 0xef,
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			buf := gopacket.NewSerializeBuffer()
+			if err := gopacket.SerializeLayers(buf, gopacket.SerializeOptions{}, test.gtp, gopacket.Payload([]byte{0xde, 0xad, 0xbe, 0xef})); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(buf.Bytes(), test.want) {
+				t.Fatalf("serialized packet mismatch:\ngot  %x\nwant %x", buf.Bytes(), test.want)
+			}
+			decoded := &GTPv1U{}
+			if err := decoded.DecodeFromBytes(buf.Bytes(), gopacket.NilDecodeFeedback); err != nil {
+				t.Fatal(err)
+			}
+			if len(decoded.GTPExtensionHeaders) != len(test.gtp.GTPExtensionHeaders) {
+				t.Fatalf("extension header count: got %d want %d", len(decoded.GTPExtensionHeaders), len(test.gtp.GTPExtensionHeaders))
+			}
+			for i, eh := range decoded.GTPExtensionHeaders {
+				if eh.Type != test.gtp.GTPExtensionHeaders[i].Type || !bytes.Equal(eh.Content, test.gtp.GTPExtensionHeaders[i].Content) {
+					t.Errorf("extension header %d mismatch: got %+v want %+v", i, eh, test.gtp.GTPExtensionHeaders[i])
+				}
+			}
+			if !bytes.Equal(decoded.Payload, []byte{0xde, 0xad, 0xbe, 0xef}) {
+				t.Errorf("payload mismatch: got %x", decoded.Payload)
+			}
+		})
+	}
+}
+
+func TestGTPv1USerializeReusedBuffer(t *testing.T) {
+	buf := gopacket.NewSerializeBuffer()
+	first := &GTPv1U{
+		Version:            1,
+		ProtocolType:       1,
+		MessageType:        1,
+		TEID:               0xffffffff,
+		SequenceNumberFlag: true,
+		NPDUFlag:           true,
+		GTPExtensionHeaders: []GTPExtensionHeader{
+			{Type: 0xff, Content: []byte{0xff, 0xff}},
+		},
+	}
+	if err := gopacket.SerializeLayers(buf, gopacket.SerializeOptions{}, first, gopacket.Payload([]byte{0xff, 0xff, 0xff, 0xff})); err != nil {
+		t.Fatal(err)
+	}
+	second := &GTPv1U{
+		Version:       1,
+		ProtocolType:  1,
+		MessageType:   255,
+		MessageLength: 8,
+		TEID:          0x00010000,
+	}
+	if err := gopacket.SerializeLayers(buf, gopacket.SerializeOptions{}, second, gopacket.Payload([]byte{0xde, 0xad, 0xbe, 0xef})); err != nil {
+		t.Fatal(err)
+	}
+	want := []byte{
+		0x30, 0xff, 0x00, 0x08, 0x00, 0x01, 0x00, 0x00,
+		0xde, 0xad, 0xbe, 0xef,
+	}
+	if !bytes.Equal(buf.Bytes(), want) {
+		t.Fatalf("serialized packet mismatch:\ngot  %x\nwant %x", buf.Bytes(), want)
+	}
+}
+
+func TestGTPv1USerializeCapturedPacket(t *testing.T) {
+	p := gopacket.NewPacket(testGTPPacketWithEH, LayerTypeEthernet, gopacket.Default)
+	if p.ErrorLayer() != nil {
+		t.Fatal("Failed to decode packet:", p.ErrorLayer().Error())
+	}
+	gtp, ok := p.Layer(LayerTypeGTPv1U).(*GTPv1U)
+	if !ok {
+		t.Fatal("Incorrect gtp packet")
+	}
+	buf := gopacket.NewSerializeBuffer()
+	if err := gopacket.SerializeLayers(buf, gopacket.SerializeOptions{}, gtp, gopacket.Payload(gtp.Payload)); err != nil {
+		t.Fatal(err)
+	}
+	if want := testGTPPacketWithEH[42:]; !bytes.Equal(buf.Bytes(), want) {
+		t.Fatalf("serialized packet mismatch:\ngot  %x\nwant %x", buf.Bytes(), want)
+	}
 }
