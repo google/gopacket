@@ -5,6 +5,7 @@
 package layers
 
 import (
+	"bytes"
 	"reflect"
 	"testing"
 
@@ -101,7 +102,7 @@ var testClientKeyExchange = []byte{
 }
 var testClientKeyExchangeDecoded = &TLS{
 	BaseLayer: BaseLayer{
-		Contents: testClientKeyExchange[81:],
+		Contents: testClientKeyExchange,
 		Payload:  nil,
 	},
 	ChangeCipherSpec: []TLSChangeCipherSpecRecord{
@@ -163,7 +164,7 @@ var testDoubleAppData = []byte{
 }
 var testDoubleAppDataDecoded = &TLS{
 	BaseLayer: BaseLayer{
-		Contents: testDoubleAppData[37:],
+		Contents: testDoubleAppData,
 		Payload:  nil,
 	},
 	ChangeCipherSpec: nil,
@@ -242,6 +243,16 @@ func TestParseTLSClientHello(t *testing.T) {
 		}
 	} else {
 		t.Error("No TLS layer type found in packet")
+	}
+}
+
+func TestTLSBaseLayerContentsMultipleRecords(t *testing.T) {
+	var got TLS
+	if err := got.DecodeFromBytes(testDoubleAppData, gopacket.NilDecodeFeedback); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got.LayerContents(), testDoubleAppData) {
+		t.Errorf("TLS layer contents mismatch:\ngot  %x\nwant %x", got.LayerContents(), testDoubleAppData)
 	}
 }
 
