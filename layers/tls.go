@@ -133,11 +133,6 @@ func (t *TLS) decodeTLSRecords(data []byte, df gopacket.DecodeFeedback) error {
 		return errors.New("TLS record too short")
 	}
 
-	// since there are no further layers, the baselayer's content is
-	// pointing to this layer
-	// TODO: Consider removing this
-	t.BaseLayer = BaseLayer{Contents: data[:len(data)]}
-
 	var h TLSRecordHeader
 	h.ContentType = TLSType(data[0])
 	h.Version = TLSVersion(binary.BigEndian.Uint16(data[1:3]))
