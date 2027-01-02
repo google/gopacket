@@ -101,7 +101,7 @@ var testClientKeyExchange = []byte{
 }
 var testClientKeyExchangeDecoded = &TLS{
 	BaseLayer: BaseLayer{
-		Contents: testClientKeyExchange[81:],
+		Contents: testClientKeyExchange,
 		Payload:  nil,
 	},
 	ChangeCipherSpec: []TLSChangeCipherSpecRecord{
@@ -163,7 +163,7 @@ var testDoubleAppData = []byte{
 }
 var testDoubleAppDataDecoded = &TLS{
 	BaseLayer: BaseLayer{
-		Contents: testDoubleAppData[37:],
+		Contents: testDoubleAppData,
 		Payload:  nil,
 	},
 	ChangeCipherSpec: nil,
