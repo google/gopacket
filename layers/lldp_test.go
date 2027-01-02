@@ -87,3 +87,27 @@ func BenchmarkDecodePacketLLDP(b *testing.B) {
 		gopacket.NewPacket(testPacketLLDP, LinkTypeEthernet, gopacket.NoCopy)
 	}
 }
+
+func TestPacketLLDPUnknownTLV(t *testing.T) {
+	// Ethernet frame with mandatory LLDP TLVs plus an unknown TLV type 9.
+	data := []byte{
+		0x01, 0x80, 0xc2, 0x00, 0x00, 0x0e, 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x88, 0xcc,
+		0x02, 0x03, 0x07, 0x61, 0x62, // Chassis ID
+		0x04, 0x03, 0x07, 0x70, 0x71, // Port ID
+		0x06, 0x02, 0x00, 0x78, // TTL
+		0x12, 0x03, 0x61, 0x62, 0x63, // Unknown TLV type 9
+		0x00, 0x00, // End of LLDPDU
+	}
+	p := gopacket.NewPacket(data, LinkTypeEthernet, gopacket.Default)
+	if p.ErrorLayer() != nil {
+		t.Fatal("Failed to decode packet:", p.ErrorLayer().Error())
+	}
+	info, ok := p.Layer(LayerTypeLinkLayerDiscoveryInfo).(*LinkLayerDiscoveryInfo)
+	if !ok {
+		t.Fatal("No LinkLayerDiscoveryInfo layer found")
+	}
+	want := []LinkLayerDiscoveryValue{{Type: 9, Length: 3, Value: []byte("abc")}}
+	if !reflect.DeepEqual(info.Unknown, want) {
+		t.Errorf("LLDP Unknown TLVs = %#v, want %#v", info.Unknown, want)
+	}
+}

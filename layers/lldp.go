@@ -240,7 +240,7 @@ type LinkLayerDiscoveryInfo struct {
 	Unknown         []LinkLayerDiscoveryValue // undecoded TLVs
 }
 
-/// IEEE 802.1 TLV Subtypes
+// / IEEE 802.1 TLV Subtypes
 const (
 	LLDP8021SubtypePortVLANID       uint8 = 1
 	LLDP8021SubtypeProtocolVLANID   uint8 = 2
@@ -899,6 +899,8 @@ func decodeLinkLayerDiscovery(data []byte, p gopacket.PacketBuilder) error {
 				return err
 			}
 			info.OrgTLVs = append(info.OrgTLVs, LLDPOrgSpecificTLV{IEEEOUI(binary.BigEndian.Uint32(append([]byte{byte(0)}, v.Value[0:3]...))), uint8(v.Value[3]), v.Value[4:]})
+		default:
+			info.Unknown = append(info.Unknown, v)
 		}
 	}
 	return nil
