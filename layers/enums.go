@@ -364,6 +364,11 @@ func initActualTypeData() {
 	PPPTypeMetadata[PPPTypeMPLSMulticast] = EnumMetadata{DecodeWith: gopacket.DecodeFunc(decodeMPLS), Name: "MPLSMulticast"}
 
 	PPPoECodeMetadata[PPPoECodeSession] = EnumMetadata{DecodeWith: gopacket.DecodeFunc(decodePPP), Name: "PPP"}
+	PPPoECodeMetadata[PPPoECodePADI] = EnumMetadata{DecodeWith: gopacket.DecodePayload, Name: "PADI", LayerType: gopacket.LayerTypePayload}
+	PPPoECodeMetadata[PPPoECodePADO] = EnumMetadata{DecodeWith: gopacket.DecodePayload, Name: "PADO", LayerType: gopacket.LayerTypePayload}
+	PPPoECodeMetadata[PPPoECodePADR] = EnumMetadata{DecodeWith: gopacket.DecodePayload, Name: "PADR", LayerType: gopacket.LayerTypePayload}
+	PPPoECodeMetadata[PPPoECodePADS] = EnumMetadata{DecodeWith: gopacket.DecodePayload, Name: "PADS", LayerType: gopacket.LayerTypePayload}
+	PPPoECodeMetadata[PPPoECodePADT] = EnumMetadata{DecodeWith: gopacket.DecodePayload, Name: "PADT", LayerType: gopacket.LayerTypePayload}
 
 	LinkTypeMetadata[LinkTypeEthernet] = EnumMetadata{DecodeWith: gopacket.DecodeFunc(decodeEthernet), Name: "Ethernet"}
 	LinkTypeMetadata[LinkTypePPP] = EnumMetadata{DecodeWith: gopacket.DecodeFunc(decodePPP), Name: "PPP"}
